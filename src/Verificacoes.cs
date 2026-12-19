@@ -117,7 +117,7 @@ namespace Instalador
                 E.Cnpj = Regex.Replace(E.Cnpj ?? "", @"\D", ""); if (!CnpjCerto(E.Cnpj)) throw new Problema("O CNPJ não confere.", "Volte e digite os 14 números do CNPJ.");
                 if (JaInstalado) return Estado.Ok;   // o servidor compara com a loja que ja existe
                 if ((E.Nome ?? "").Trim().Length < 3) throw new Problema("Falta o nome da loja.", "Volte e preencha o nome.");
-                if (!Regex.IsMatch(E.Uf ?? "", "^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$", RegexOptions.IgnoreCase)) throw new Problema("O estado não confere.", "Volte e digite a sigla, como SP.");
+                if (!Regex.IsMatch(E.Uf ?? "", "^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$", RegexOptions.IgnoreCase)) throw new Problema("O estado não confere.", "Volte e escolha o estado na lista.");
                 if (!Regex.IsMatch((E.Usuario ?? "").Trim(), "^[A-Za-z0-9]{3,10}$") || E.Usuario.Trim().Equals("SUPORTE", StringComparison.OrdinalIgnoreCase)) throw new Problema("O usuário precisa ter de 3 a 10 letras ou números.", "Volte e escolha outro usuário.");
                 var s = (E.Senha ?? "").ToUpperInvariant().Trim(); if (s.Length < 6 || s.Length > 10 || s.Distinct().Count() < 3 || s == E.Usuario.Trim().ToUpperInvariant()) throw new Problema("A senha precisa ter de 6 a 10 letras ou números e não pode ser fácil.", "Volte e escolha outra senha.");
                 return Estado.Ok;

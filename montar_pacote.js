@@ -18,6 +18,8 @@ const b = fs.readFileSync(exe), marca = Buffer.from('dL7pKGdnNz796PbbjQWNKmHXBZa
 if (i < 0 || b[i + 32] !== 1) throw new Error('travas do Electron nao encontradas');
 const qtd = b[i + 33]; for (const n of [0, 2, 3]) if (n < qtd) b[i + 34 + n] = 0x30;
 fs.writeFileSync(exe, b);
+// icone proprio no executavel (atalhos, barra de tarefas, janela e lista de programas do Windows usam o dele)
+const trocar = path.join(require('os').tmpdir(), 'ncp-TrocarIcone.exe'); require('./compilar').trocarIcone(trocar); execFileSync(trocar, [exe, path.join(__dirname, 'netcontrolplus.ico')], { stdio: ['ignore', 'pipe', 'inherit'] });
 const app = path.join(prog, 'resources/app'); fs.mkdirSync(app, { recursive: true });
 copiar(path.join(RAIZ, 'frontend/dist'), path.join(app, 'dist')); copiar(path.join(RAIZ, 'frontend/dist-electron'), path.join(app, 'dist-electron'));
 const pj = require(path.join(RAIZ, 'frontend/package.json'));
@@ -25,7 +27,9 @@ fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: pj.name,
 
 // servidor da loja + .NET proprio (nao depende do que o cliente tem instalado)
 const srv = path.join(SAIDA, 'servidor');
-execFileSync(DOTNET + '/dotnet.exe', ['publish', path.join(RAIZ, 'backend/NetControlPlus.Api'), '-c', 'Release', '-o', srv, '-v', 'q', '--nologo', '-p:DebugType=none', '-p:UseAppHost=false'], { stdio: ['ignore', 'pipe', 'inherit'] });
+// NCP_INSTALADOR_CHAVES: arquivo com a saida do comando "chaves" da central; as chaves publicas vao gravadas no programa
+const chavesArq = process.env.NCP_INSTALADOR_CHAVES || '', chaves = chavesArq ? Buffer.from(JSON.stringify(JSON.parse(fs.readFileSync(chavesArq, 'utf8')))).toString('base64') : '';
+execFileSync(DOTNET + '/dotnet.exe', ['publish', path.join(RAIZ, 'backend/NetControlPlus.Api'), '-c', 'Release', '-o', srv, '-v', 'q', '--nologo', '-p:DebugType=none', '-p:UseAppHost=false', ...(chaves ? ['-p:NcpChaves=' + chaves] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
 for (const f of fs.readdirSync(srv)) if (/^appsettings\..+\.json$|\.pdb$|^web\.config$/.test(f)) fs.rmSync(path.join(srv, f));
 const versoes = fs.readdirSync(DOTNET + '/shared/Microsoft.AspNetCore.App').filter(v => /^10\.0\.\d+$/.test(v)).map(v => v.split('.').map(Number)).sort((a, c) => c[2] - a[2]), net = versoes[0], nv = net.join('.');
 const seguro = net[2] >= MINIMO_NET[2];
@@ -47,5 +51,5 @@ const versaoApi = (/<Version>([\d.]+)</.exec(fs.readFileSync(path.join(RAIZ, 'ba
 
 const arquivos = {}; let total = 0;
 (function anda(d) { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) anda(p); else { const c = fs.readFileSync(p); total += c.length; arquivos[path.relative(SAIDA, p).replace(/\\/g, '/')] = createHash('sha256').update(c).digest('hex'); } } })(SAIDA);
-fs.writeFileSync(SAIDA + '/manifesto.json', JSON.stringify({ versao: pj.version, servidor: versaoApi, central: process.env.NCP_INSTALADOR_CENTRAL || '', dotnet: nv, distribuir: seguro, criado: new Date().toISOString(), arquivos }));
+fs.writeFileSync(SAIDA + '/manifesto.json', JSON.stringify({ versao: pj.version, servidor: versaoApi, central: process.env.NCP_INSTALADOR_CENTRAL || '', chaves: !!chaves, dotnet: nv, distribuir: seguro, criado: new Date().toISOString(), arquivos }));
 console.log(`pacote: ${Object.keys(arquivos).length} arquivos, ${total / 1048576 | 0} MB, .NET ${nv}${seguro ? '' : ' (SO PARA TESTE: falta o .NET 10.0.16)'}`);

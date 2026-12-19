@@ -9,6 +9,7 @@ function csc(saida, fontes, { alvo = 'exe', manifesto, refs = [], defs = '', ico
       `/target:${alvo}`, `/out:${saida}`, ...(manifesto ? [`/win32manifest:${aqui(manifesto)}`] : []), ...(icone ? [`/win32icon:${icone}`] : []), ...(defs ? [`/define:${defs}`] : []), ...r, ...fontes], { stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) { throw new Error('compilacao falhou:\n' + e.stdout); }
 }
-exports.servico = saida => csc(saida, [aqui('src/Servico.cs')], { refs: ['System.ServiceProcess'] });
+exports.servico = saida => csc(saida, [aqui('src/Servico.cs')], { refs: ['System.ServiceProcess'], icone: aqui('netcontrolplus.ico') });
 exports.instalador = (saida, teste) => csc(saida, ['Base', 'Pacote', 'Verificacoes', 'Etapas', 'Janela'].map(f => aqui(`src/${f}.cs`)), { alvo: 'winexe', manifesto: teste ? 'teste.manifest' : 'instalador.manifest', defs: teste ? 'TESTE' : '', icone: fs.existsSync(aqui('netcontrolplus.ico')) ? aqui('netcontrolplus.ico') : undefined,
   refs: ['System.Web.Extensions', 'System.IO.Compression', 'System.ServiceProcess', 'System.Security', 'System.Drawing', 'System.Xaml', 'PresentationCore', 'PresentationFramework', 'WindowsBase'] });
+exports.trocarIcone = saida => csc(saida, [aqui('src/TrocarIcone.cs')]);

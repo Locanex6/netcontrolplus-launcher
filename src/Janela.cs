@@ -61,6 +61,14 @@ namespace Instalador
             return (ResourceDictionary)XamlReader.Parse(@"<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
 <Style TargetType='TextBox'><Setter Property='Background' Value='#16272b'/><Setter Property='Foreground' Value='#e6f1f2'/><Setter Property='CaretBrush' Value='#e6f1f2'/><Setter Property='BorderBrush' Value='#5b7d83'/><Setter Property='Padding' Value='8,7'/><Setter Property='BorderThickness' Value='1'/></Style>
 <Style TargetType='PasswordBox'><Setter Property='Background' Value='#16272b'/><Setter Property='Foreground' Value='#e6f1f2'/><Setter Property='CaretBrush' Value='#e6f1f2'/><Setter Property='BorderBrush' Value='#5b7d83'/><Setter Property='Padding' Value='8,7'/></Style>
+<Style TargetType='ComboBox'><Setter Property='Foreground' Value='#e6f1f2'/><Setter Property='Cursor' Value='Hand'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBox'><Grid>
+<ToggleButton Focusable='False' IsChecked='{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}'><ToggleButton.Template><ControlTemplate TargetType='ToggleButton'><Border x:Name='b' Background='#16272b' BorderBrush='#5b7d83' BorderThickness='1'><Path HorizontalAlignment='Right' VerticalAlignment='Center' Margin='0,0,12,0' Data='M0,0 L5,5 L10,0' Stroke='#e6f1f2' StrokeThickness='1.5'/></Border>
+<ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='BorderBrush' Value='#2bc4c4'/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template></ToggleButton>
+<ContentPresenter IsHitTestVisible='False' Margin='9,8,30,8' Content='{TemplateBinding SelectionBoxItem}' VerticalAlignment='Center'/>
+<Border x:Name='f' BorderBrush='#2bc4c4' BorderThickness='0' IsHitTestVisible='False'/>
+<Popup x:Name='PART_Popup' IsOpen='{TemplateBinding IsDropDownOpen}' Placement='Bottom' AllowsTransparency='True' Focusable='False'><Border Background='#16272b' BorderBrush='#5b7d83' BorderThickness='1' MinWidth='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='260'><ScrollViewer><ItemsPresenter/></ScrollViewer></Border></Popup></Grid>
+<ControlTemplate.Triggers><Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter TargetName='f' Property='BorderThickness' Value='2'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+<Style TargetType='ComboBoxItem'><Setter Property='Foreground' Value='#e6f1f2'/><Setter Property='Padding' Value='9,5'/><Style.Triggers><Trigger Property='IsHighlighted' Value='True'><Setter Property='Background' Value='#24444a'/></Trigger></Style.Triggers></Style>
 <Style TargetType='RadioButton'><Setter Property='Foreground' Value='#e6f1f2'/><Setter Property='Margin' Value='0,0,0,12'/><Setter Property='VerticalContentAlignment' Value='Top'/></Style>
 <Style TargetType='CheckBox'><Setter Property='Foreground' Value='#e6f1f2'/><Setter Property='VerticalContentAlignment' Value='Center'/><Setter Property='Margin' Value='0,8,0,0'/></Style>
 <Style TargetType='Button'><Setter Property='Foreground' Value='#e6f1f2'/><Setter Property='Background' Value='#16272b'/><Setter Property='BorderBrush' Value='#5b7d83'/><Setter Property='Padding' Value='18,9'/><Setter Property='Cursor' Value='Hand'/>
@@ -92,17 +100,55 @@ namespace Instalador
             if (principal) { b.Background = Marca; b.BorderBrush = Marca; b.Foreground = Escuro; b.FontWeight = FontWeights.SemiBold; b.IsDefault = true; _principal = b; }
             b.Click += (s, a) => f(); DockPanel.SetDock(b, lado); _pe.Children.Add(b); return b;
         }
-        private void Entrada(string rotulo, string valor, Action<string> muda, string ajuda = "", int max = 80, bool foco = false)
+        private TextBox Entrada(string rotulo, string valor, Action<string> muda, string ajuda = "", int max = 80, bool foco = false)
         {
             var l = new Label { Content = rotulo, Foreground = Texto, Padding = new Thickness(0, 0, 0, 4) }; var t = new TextBox { Text = valor, MaxLength = max }; AutomationProperties.SetAutomationId(t, rotulo); AutomationProperties.SetName(t, rotulo);
             l.Target = t; t.TextChanged += (s, a) => muda(t.Text); Campinho(l, t, ajuda);
             if (foco) t.Loaded += (s, a) => { t.Focus(); t.CaretIndex = t.Text.Length; };
+            return t;
         }
-        private void Senha(string rotulo, Action<string> muda, string valor)
+        private static readonly string[] Ufs = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".Split(' ');
+        /// <summary>Estado escolhido numa lista (nada de digitar a sigla).</summary>
+        private ComboBox ListaUf(string rotulo, string valor, Action<string> muda, string ajuda)
+        {
+            var l = new Label { Content = rotulo, Foreground = Texto, Padding = new Thickness(0, 0, 0, 4) }; var c = new ComboBox { ItemsSource = Ufs, SelectedItem = Ufs.Contains(valor) ? valor : null }; AutomationProperties.SetAutomationId(c, rotulo); AutomationProperties.SetName(c, rotulo);
+            l.Target = c; c.SelectionChanged += (s, a) => muda(c.SelectedItem as string ?? ""); Campinho(l, c, ajuda); return c;
+        }
+        /// <summary>CNPJ com 14 numeros: busca nome e estado na base publica (mesma do cadastro de clientes). Sem internet, nada muda.</summary>
+        private int _consulta; private string _consultado = ""; private Func<bool> LojaIncompleta = () => false;
+        private void BuscarCnpj(string cnpj, TextBox nome, ComboBox uf)
+        {
+            var d = new string((cnpj ?? "").Where(char.IsDigit).ToArray()); if (d.Length != 14 || _e.Teste || d == _consultado) return; _consultado = d; var n = ++_consulta;
+            _dica.Text = "Buscando o nome e o estado da loja pelo CNPJ...";
+            Task.Run(() => { try { int s; var r = Rede.Pedir("https://brasilapi.com.br/api/cnpj/v1/" + d, "GET", null, null, null, out s, 8000); return s == 200 ? r : null; } catch (Exception) { return null; } }).ContinueWith(t =>
+            {
+                if (n != _consulta) return; var r = t.Result;
+                if (r == null) { _consultado = ""; _dica.Text = "Não foi possível buscar os dados pelo CNPJ. Preencha o nome e escolha o estado."; return; }
+                var fantasia = r.Texto("nome_fantasia").Trim(); var razao = r.Texto("razao_social").Trim(); var sigla = r.Texto("uf").Trim().ToUpperInvariant();
+                if (nome != null && nome.Text.Trim() == "") nome.Text = (fantasia != "" ? fantasia : razao).Length > 40 ? (fantasia != "" ? fantasia : razao).Substring(0, 40) : (fantasia != "" ? fantasia : razao);
+                if (uf != null && Ufs.Contains(sigla)) uf.SelectedItem = sigla;
+                _dica.Text = razao == "" ? "" : "Encontrado: " + razao + (sigla == "" ? "" : " (" + sigla + ")") + ". Confira os dados.";
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+        private PasswordBox Senha(string rotulo, Action<string> muda, string valor)
         {
             var l = new Label { Content = rotulo, Foreground = Texto, Padding = new Thickness(0, 0, 0, 4) }; var t = new PasswordBox { Password = valor, MaxLength = 10 }; AutomationProperties.SetAutomationId(t, rotulo); AutomationProperties.SetName(t, rotulo);
             l.Target = t; t.PasswordChanged += (s, a) => muda(t.Password); Campinho(l, t, "");
+            return t;
         }
+        /// <summary>Mascara 00.000.000/0000-00 ao digitar e ao colar (com ou sem pontuacao).</summary>
+        private static void MascaraCnpj(TextBox t)
+        {
+            var mudando = false;
+            t.TextChanged += (s, a) =>
+            {
+                if (mudando) return; var d = new string(t.Text.Where(char.IsDigit).ToArray()); if (d.Length > 14) d = d.Substring(0, 14);
+                var m = new StringBuilder(); for (var i = 0; i < d.Length; i++) { if (i == 2 || i == 5) m.Append('.'); else if (i == 8) m.Append('/'); else if (i == 12) m.Append('-'); m.Append(d[i]); }
+                if (m.ToString() == t.Text) return; mudando = true; t.Text = m.ToString(); t.CaretIndex = t.Text.Length; mudando = false;
+            };
+        }
+        /// <summary>Confere os campos antes de sair da tela: aponta o primeiro que falta e nao avanca.</summary>
+        private bool Falta(Control campo, string aviso) { _dica.Text = aviso; campo.Focus(); if (campo is TextBox t) t.SelectAll(); return true; }
 
         private void BoasVindas()
         {
@@ -136,8 +182,19 @@ namespace Instalador
             {
                 var ja = File.Exists(Path.Combine(_e.Pasta, "config", "loja.json"));
                 Titulo("Dados da loja e ativação", ja ? "Esta loja já está instalada aqui. Os dados, usuários e senhas serão mantidos." : "Crie também o primeiro usuário, que será o administrador da loja.");
-                Colunas(); Entrada("CNPJ", _e.Cnpj, v => _e.Cnpj = v, "", 18, true);
-                if (!ja) { Entrada("Nome da loja", _e.Nome, v => _e.Nome = v, "", 40); Entrada("Estado (sigla)", _e.Uf, v => _e.Uf = v.Trim().ToUpperInvariant(), "", 2); Entrada("Usuário administrador", _e.Usuario, v => _e.Usuario = v, "De 3 a 10 letras ou números.", 10); Senha("Senha (de 6 a 10 letras ou números)", v => _e.Senha = v, _e.Senha); }
+                Colunas(); TextBox nomeLoja = null, usuario = null; ComboBox ufLoja = null; PasswordBox senha = null; var cnpj = Entrada("CNPJ", _e.Cnpj, v => _e.Cnpj = v, ja ? "" : "O nome e o estado são buscados pelo CNPJ.", 18, true); MascaraCnpj(cnpj); cnpj.MaxLength = 40;
+                if (!ja) { nomeLoja = Entrada("Nome da loja", _e.Nome, v => _e.Nome = v, "", 40); ufLoja = ListaUf("Estado", _e.Uf, v => _e.Uf = v, ""); cnpj.TextChanged += (s, a) => BuscarCnpj(cnpj.Text, nomeLoja, ufLoja); usuario = Entrada("Usuário administrador", _e.Usuario, v => _e.Usuario = v, "De 3 a 10 letras ou números.", 10); senha = Senha("Senha (de 6 a 10 letras ou números)", v => _e.Senha = v, _e.Senha); }
+                LojaIncompleta = () =>
+                {
+                    var d = new string((_e.Cnpj ?? "").Where(char.IsDigit).ToArray());
+                    if (!Motor.CnpjCerto(d)) return Falta(cnpj, d.Length < 14 ? "Falta o CNPJ: são 14 números." : "O CNPJ não confere. Confira os números.");
+                    if (ja) return false;
+                    if ((_e.Nome ?? "").Trim().Length < 3) return Falta(nomeLoja, "Falta o nome da loja.");
+                    if (!Ufs.Contains(_e.Uf ?? "")) return Falta(ufLoja, "Escolha o estado da loja na lista.");
+                    if (!System.Text.RegularExpressions.Regex.IsMatch((_e.Usuario ?? "").Trim(), "^[A-Za-z0-9]{3,10}$") || _e.Usuario.Trim().Equals("SUPORTE", StringComparison.OrdinalIgnoreCase)) return Falta(usuario, "O usuário administrador precisa ter de 3 a 10 letras ou números.");
+                    var sn = (_e.Senha ?? "").ToUpperInvariant().Trim(); if (sn.Length < 6 || sn.Length > 10 || sn.Distinct().Count() < 3 || sn == _e.Usuario.Trim().ToUpperInvariant()) return Falta(senha, "A senha precisa ter de 6 a 10 letras ou números e não pode ser fácil.");
+                    return false;
+                };
                 Entrada("Chave de ativação", _e.Chave, v => _e.Chave = v.Trim(), ja ? "Deixe em branco se este computador já está ativado." : "Vale para um computador. Sem a chave, dá para ativar depois.", 40);
             }
             else
@@ -146,7 +203,7 @@ namespace Instalador
                 Colunas(); Entrada("Código do servidor", _e.CodigoCaixa, v => _e.CodigoCaixa = v, "São 16 letras e números. O servidor é procurado sozinho na rede.", 24, true); Entrada("Nome do servidor (se souber)", _e.EnderecoServidor, v => _e.EnderecoServidor = v);
                 Entrada("Chave de ativação deste computador", _e.Chave, v => _e.Chave = v.Trim(), "Sem a chave, dá para ativar depois.", 40); Entrada("Usuário do programa", _e.Usuario, v => _e.Usuario = v, "Só é preciso para ativar agora.", 10); Senha("Senha", v => _e.Senha = v, _e.Senha);
             }
-            Bot("Avançar", () => Ir(4), true); Bot("Voltar", () => Ir(2));
+            Bot("Avançar", () => { if (!_e.Servidor || !LojaIncompleta()) Ir(4); }, true); Bot("Voltar", () => Ir(2));
         }
 
         // ---- verificacao e instalacao
